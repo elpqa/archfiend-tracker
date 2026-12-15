@@ -1,5 +1,5 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT' }
-version = '0.7.0'
+version = '1.0.0'
 group = 'archfiend'
 repositories {
     mavenCentral()
@@ -13,3 +13,10 @@ dependencies {
     compileOnly 'com.terraformersmc:modmenu:20.0.5'
 }
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+
+sourceSets { test { java.srcDir 'tests' } }
+tasks.register('analyticsCheck', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'archfiend.TestAnalytics'
+}

@@ -201,6 +201,13 @@ final class RollHistory {
         return best;
     }
 
+    List<Entry> allEntries(boolean allSessions) {
+        List<Entry> list=new ArrayList<>();
+        if(Files.isRegularFile(log))try(var reader=Files.newBufferedReader(log,StandardCharsets.UTF_8)){
+            for(String line;(line=reader.readLine())!=null;){Entry e=decode(line);if(e!=null&&(allSessions||e.time()>=sessionStart))list.add(e);}
+        }catch(IOException e){System.err.println(e);}
+        return list;
+    }
     private static String encode(Entry entry) {
         JsonObject obj = new JsonObject();
         obj.addProperty("time", entry.time());
@@ -248,17 +255,14 @@ final class RollHistory {
     }
 
     Path backup(boolean force) throws IOException {
-        String day = DAY_DATE.format(Instant.now());
+        String day = force ? FILE_DATE.format(Instant.now())+"-"+System.currentTimeMillis()%1000 : DAY_DATE.format(Instant.now());
         Path destination = directory.resolve("backups").resolve(day);
         if (!force && Files.isDirectory(destination)) return destination;
         Files.createDirectories(destination);
-        for (String name : List.of("lifetime.properties", "prices.properties", "hud-v6.properties", "history-v7.jsonl", "session-v7.properties")) {
-            Path source = directory.resolve(name);
-            if (Files.isRegularFile(source)) Files.copy(source, destination.resolve(name), StandardCopyOption.REPLACE_EXISTING);
-        }
+        for(Path source:DataFiles.data(directory))Files.copy(source,destination.resolve(source.getFileName()),StandardCopyOption.REPLACE_EXISTING);
         List<Path> older = new ArrayList<>();
         try (DirectoryStream<Path> directories = Files.newDirectoryStream(directory.resolve("backups"))) {
-            for (Path path : directories) if (Files.isDirectory(path)) older.add(path);
+            for (Path path : directories) if (Files.isDirectory(path)&&path.getFileName().toString().matches("[0-9]{8}")) older.add(path);
         }
         older.sort(Comparator.reverseOrder());
         for (int i = 5; i < older.size(); i++) {
