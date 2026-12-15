@@ -1,0 +1,4 @@
+package archfiend; class TestContext { public static void main(String[] args){
+ if(!SkyblockContext.hypixelHost("MC.HYPIXEL.NET:25565")||!SkyblockContext.hypixelHost("alpha.hypixel.net")||SkyblockContext.hypixelHost("hypixel.net.example.org")||SkyblockContext.hypixelHost("not-hypixel.net")||SkyblockContext.hypixelHost(null))throw new AssertionError("host");
+ if(!SkyblockContext.skyblockTitle("§6SKYBLOCK")||!SkyblockContext.skyblockTitle("SKYBLOCK ♲")||SkyblockContext.skyblockTitle("BED WARS")||SkyblockContext.skyblockTitle("SKYBLOCKER")||SkyblockContext.skyblockTitle(null))throw new AssertionError("title");
+ System.out.println("10 detection checks passed"); }}
