@@ -20,3 +20,18 @@ tasks.register('analyticsCheck', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'archfiend.TestAnalytics'
 }
+
+// Run standalone regression tests instead of JUnit discovery
+tasks.named('test') {
+    enabled = false
+}
+
+tasks.register('parserCheck', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'TestArchfiendParser'
+}
+
+tasks.named('check') {
+    dependsOn 'analyticsCheck', 'parserCheck'
+}
