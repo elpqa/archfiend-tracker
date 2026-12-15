@@ -59,7 +59,8 @@ public class Tracker implements ClientModInitializer {
  private String coins(double v){if(!compact||Math.abs(v)<1000)return String.format(Locale.ROOT,"%,.0f",v);String[] u={"K","M","B","T"};int i=0;v/=1000;while(Math.abs(v)>=999.995&&i<3){v/=1000;i++;}return String.format(Locale.ROOT,"%.2f",v).replaceAll("0+$", "").replaceAll("\\.$", "")+u[i];}
  private String signed(double v){return (v>=0?"+":"-")+coins(Math.abs(v));}
  private void load(Properties p,String name){try(var in=Files.newInputStream(dir.resolve(name))){p.load(in);}catch(IOException ignored){}}
- private void save(Properties p,String name){try{Files.createDirectories(dir);Path tmp=dir.resolve(name+".tmp");try(var out=Files.newOutputStream(tmp)){p.store(out,"Archfiend Tracker");}Files.move(tmp,dir.resolve(name),StandardCopyOption.REPLACE_EXISTING);}catch(IOException e){System.err.println("Archfiend Tracker save failed: "+e);}}
+ private void saveChecked(Properties p,String name)throws IOException{Files.createDirectories(dir);Path tmp=dir.resolve(name+".tmp");try(var out=Files.newOutputStream(tmp)){p.store(out,"Archfiend Tracker");}Files.move(tmp,dir.resolve(name),StandardCopyOption.REPLACE_EXISTING);}
+ private void save(Properties p,String name){try{saveChecked(p,name);}catch(IOException e){System.err.println("Archfiend Tracker save failed: "+e);}}
  private long count(Properties p,String key){try{return Long.parseLong(p.getProperty(key,"0"));}catch(NumberFormatException e){return 0;}}
  private void add(Properties p,String key){p.setProperty(key,Long.toString(count(p,key)+1));}
  private double price(String item){var stack=Parser.stack(item);return unitPrice(stack.name())*stack.quantity();}
@@ -91,12 +92,32 @@ public class Tracker implements ClientModInitializer {
  private void setHudPeriod(boolean lifetime){viewLifetime=lifetime;saveSettings();rebuild();}
  private boolean boardLifetime(){return boardPeriod==2||(boardPeriod==0&&viewLifetime);}
  private String boardMode(){return boardPeriod==0?"Follow HUD":mode(boardPeriod==2);}
+ // The leaderboard reset is a baseline of lifetime counts, not a deletion of statistics.
+ private static final String BOARD_BASE="v7.boardBaseline:";
+ private long boardCount(Properties selected,String key){return Math.max(0,count(selected,key)-(selected==life?count(life,BOARD_BASE+key):0));}
+ private void resetLifetimeBoard() throws IOException {
+  Properties updated=new Properties();updated.putAll(life);
+  for(String k:new ArrayList<>(updated.stringPropertyNames()))if(k.startsWith(BOARD_BASE))updated.remove(k);
+  for(String k:life.stringPropertyNames())if(k.startsWith("W:")||k.startsWith("L:"))updated.setProperty(BOARD_BASE+k,Long.toString(count(life,k)));
+  saveChecked(updated,"lifetime.properties");life.putAll(updated);
+  for(String k:new ArrayList<>(life.stringPropertyNames()))if(k.startsWith(BOARD_BASE)&&!updated.containsKey(k))life.remove(k);
+  dirty=true;rebuild();
+ }
+ private record BestRoll(String item,double coins){}
+ private BestRoll bestRoll(Properties p,boolean win){
+  String side=win?"W:":"L:";BestRoll best=null;
+  for(String k:new TreeSet<>(p.stringPropertyNames()))if(k.startsWith(side)&&count(p,k)>0){
+   String name=k.substring(2);double v=price(name);
+   if(Double.isFinite(v)&&(best==null||v>best.coins()))best=new BestRoll(name,v);
+  }
+  return best;
+ }
  private String[] lines(Properties p){Totals t=totals(p),active=totals(session);
   if(p==session)netColor=t.net()>0?0xFF55FF55:t.net()<0?0xFFFF5555:0xFFFFFFFF;
   long seconds=history.activeSeconds();
   double perHour=seconds>=30?active.net()*3600d/seconds:Double.NaN;
   double perRoll=t.rolls()>0?t.net()/t.rolls():Double.NaN;
-  var best=history.biggest(true,p==life);var worst=history.biggest(false,p==life);
+  var best=bestRoll(p,true);var worst=bestRoll(p,false);
   String streak=p==life? (count(life,"v7.streakCount")+ (Boolean.parseBoolean(life.getProperty("v7.streakWin","false"))?" jackpots":" deletes")):
    (history.sessionStreak()+ (history.sessionStreakWin()?" jackpots":" deletes"));
   return new String[]{"Rolls: "+t.rolls(),"Jackpots: "+t.wins(),"Deleted: "+t.losses(),
@@ -120,8 +141,8 @@ public class Tracker implements ClientModInitializer {
   var out=new ArrayList<String>();out.add(mode(boardLifetime())+" Leaderboard");
   for(String side:List.of("W:","L:")){
    out.add("Top "+top+(side.equals("W:")?" Jackpots":" Deletes"));
-   var keys=selected.stringPropertyNames().stream().filter(k->k.startsWith(side)&&Double.isFinite(price(k.substring(2)))).sorted(Comparator.<String>comparingDouble(k->price(k.substring(2))*count(selected,k)).reversed().thenComparing(k->k)).toList();
-   int i=0;for(String k:keys){long n=count(selected,k);if(n<=0)continue;out.add((++i)+". "+k.substring(2)+(n>1?" ("+n+")":"")+" "+coins(price(k.substring(2))*n));if(i>=top)break;}
+   var keys=selected.stringPropertyNames().stream().filter(k->k.startsWith(side)&&boardCount(selected,k)>0&&Double.isFinite(price(k.substring(2)))).sorted(Comparator.<String>comparingDouble(k->price(k.substring(2))*boardCount(selected,k)).reversed().thenComparing(k->k)).toList();
+   int i=0;for(String k:keys){long n=boardCount(selected,k);if(n<=0)continue;out.add((++i)+". "+k.substring(2)+(n>1?" ("+n+")":"")+" "+coins(price(k.substring(2))*n));if(i>=top)break;}
    if(i==0)out.add("No priced rolls");
   }return out.toArray(String[]::new);
  }
@@ -235,7 +256,9 @@ public class Tracker implements ClientModInitializer {
    .then(literal("leaderboard").executes(c->{board=!board;saveSettings();return 1;})
     .then(literal("session").executes(c->{boardPeriod=1;saveSettings();c.getSource().sendFeedback(Component.literal("Leaderboard: Session"));return 1;}))
     .then(literal("lifetime").executes(c->{boardPeriod=2;saveSettings();c.getSource().sendFeedback(Component.literal("Leaderboard: Lifetime"));return 1;}))
-    .then(literal("follow").executes(c->{boardPeriod=0;saveSettings();c.getSource().sendFeedback(Component.literal("Leaderboard follows HUD"));return 1;})))
+    .then(literal("follow").executes(c->{boardPeriod=0;saveSettings();c.getSource().sendFeedback(Component.literal("Leaderboard follows HUD"));return 1;}))
+    .then(literal("reset").then(literal("lifetime").executes(c->{c.getSource().sendFeedback(Component.literal("Use /archfiend leaderboard reset lifetime confirm to clear only the lifetime leaderboard."));return 1;})
+     .then(literal("confirm").executes(c->{try{resetLifetimeBoard();c.getSource().sendFeedback(Component.literal("Lifetime leaderboard reset. Lifetime stats and roll history preserved."));}catch(IOException ex){c.getSource().sendFeedback(Component.literal("Leaderboard reset failed: "+ex.getMessage()));}return 1;})))))
    .then(literal("reset").executes(c->{resetSession();c.getSource().sendFeedback(Component.literal("Session reset; lifetime and history preserved"));return 1;}))
    .then(literal("toggle").executes(c->{visible=!visible;saveSettings();return 1;}))
    .then(literal("items").executes(c->{for(String k:new TreeSet<>(session.stringPropertyNames()))c.getSource().sendFeedback(Component.literal(k+": "+count(session,k)));return 1;}))
@@ -244,7 +267,7 @@ public class Tracker implements ClientModInitializer {
  }
 
  private final class Config extends Screen {
-  int tab=0,offset=0; boolean sliding=false; final Screen parent;
+  int tab=0,offset=0; boolean sliding=false,confirmBoardReset=false; final Screen parent;
   Config(Screen parent){super(Component.literal("Archfiend settings"));this.parent=parent;}
   @Override public boolean isPauseScreen(){return false;}
   @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float t){}
@@ -279,11 +302,12 @@ public class Tracker implements ClientModInitializer {
     {"Leaderboard position","Edit","Drag or resize leaderboard."},
     {"Reset position","Reset","Restore leaderboard layout."},
     {"Item rarity colours",on(showRarity),"Colours from Hypixel's item catalogue."},
-    {"Leaderboard period",boardMode(),"Follow HUD or choose a separate period."}
+    {"Leaderboard period",boardMode(),"Follow HUD or choose a separate period."},
+    {"Reset lifetime leaderboard",confirmBoardReset?"Confirm":"Reset","Start fresh rankings; keep lifetime totals and history."}
    };
    case 3 -> {
     String[][] a=new String[STAT_NAMES.length][3];
-    for(int i=0;i<a.length;i++){a[i][0]=STAT_NAMES[i];a[i][1]=on(stat(STAT_KEYS[i],STAT_DEFAULT[i]));a[i][2]="Show this statistic in the HUD.";}
+    for(int i=0;i<a.length;i++){a[i][0]=STAT_NAMES[i];a[i][1]=on(stat(STAT_KEYS[i],STAT_DEFAULT[i]));a[i][2]=i>=13?"Largest single tracked roll at current estimated price.":"Show this statistic in the HUD.";}
     yield a;
    }
    case 4 -> {
@@ -351,9 +375,10 @@ public class Tracker implements ClientModInitializer {
    if(modeHit(e,true)){setHudPeriod(true);return true;}
    if(e.y()<start()||e.y()>=bottom()-20||e.x()<left()||e.x()>right())return false;
    if(e.x()<side()){
-    int i=(int)(e.y()-start())/24;if(i<6){tab=i;offset=0;}return true;
+    int i=(int)(e.y()-start())/24;if(i<6){tab=i;offset=0;confirmBoardReset=false;}return true;
    }
    int i=offset+(int)(e.y()-start())/rh();if(i>=rows().length||i>=offset+capacity())return false;
+   if(tab!=2||i!=6)confirmBoardReset=false;
    switch(tab){
     case 0 -> {switch(i){
      case 0 -> visible=!visible;
@@ -372,6 +397,8 @@ public class Tracker implements ClientModInitializer {
      case 3 -> {bx=180;by=8;boardScale=1;}
      case 4 -> showRarity=!showRarity;
      case 5 -> boardPeriod=(boardPeriod+1)%3;
+     case 6 -> {if(!confirmBoardReset){confirmBoardReset=true;return true;}
+      confirmBoardReset=false;try{resetLifetimeBoard();notifyPlayer("Lifetime leaderboard reset; statistics preserved.");}catch(IOException ex){notifyPlayer("Leaderboard reset failed: "+ex.getMessage());}return true;}
     }}
     case 3 -> {if(i<STAT_KEYS.length)flip("stat."+STAT_KEYS[i],STAT_DEFAULT[i]);}
     case 4 -> {switch(i){
