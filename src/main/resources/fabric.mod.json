@@ -1,1 +1,26 @@
-{"schemaVersion":1,"id":"archfiend_tracker","version":"0.6.4","name":"Archfiend Tracker","environment":"client","entrypoints":{"client":["archfiend.Tracker"]},"depends":{"fabricloader":">=0.19.3","minecraft":"26.2","java":">=25","fabric-api":"*"}}
+{
+  "schemaVersion": 1,
+  "id": "archfiend_tracker",
+  "version": "0.7.0",
+  "name": "Archfiend Tracker",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "archfiend.Tracker"
+    ],
+    "modmenu": [
+      "archfiend.MenuIntegration"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "description": "Archfiend roll tracking, market valuations, leaderboards, history and statistics.",
+  "icon": "icon.png",
+  "suggests": {
+    "modmenu": "*"
+  }
+}
