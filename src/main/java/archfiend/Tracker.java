@@ -216,6 +216,9 @@ public class Tracker implements ClientModInitializer {
    if(visible&&(!hideIdle||history.recentlyActive()))draw(g,false);
    if(board&&(!hideIdle||history.recentlyActive()))draw(g,true);
   });
+  // Short alias for the settings screen; leave the full command tree unchanged.
+  ClientCommandRegistrationCallback.EVENT.register((d,access)->d.register(literal("aft").executes(c->{openDelay=2;return 1;})
+   .then(literal("config").executes(c->{openDelay=2;return 1;}))));
   ClientCommandRegistrationCallback.EVENT.register((d,access)->d.register(literal("archfiend").executes(c->{openDelay=2;return 1;})
    .then(literal("config").executes(c->{openDelay=2;return 1;}))
    .then(literal("session").executes(c->{setHudPeriod(false);return show(c.getSource(),session);}))
