@@ -88,6 +88,7 @@ public class Tracker implements ClientModInitializer {
   }
  }
  private String mode(boolean lifetime){return lifetime?"Lifetime":"Session";}
+ private void setHudPeriod(boolean lifetime){viewLifetime=lifetime;saveSettings();rebuild();}
  private boolean boardLifetime(){return boardPeriod==2||(boardPeriod==0&&viewLifetime);}
  private String boardMode(){return boardPeriod==0?"Follow HUD":mode(boardPeriod==2);}
  private String[] lines(Properties p){Totals t=totals(p),active=totals(session);
@@ -202,8 +203,8 @@ public class Tracker implements ClientModInitializer {
   });
   ClientCommandRegistrationCallback.EVENT.register((d,access)->d.register(literal("archfiend").executes(c->{openDelay=2;return 1;})
    .then(literal("config").executes(c->{openDelay=2;return 1;}))
-   .then(literal("session").executes(c->{viewLifetime=false;saveSettings();return show(c.getSource(),session);}))
-   .then(literal("lifetime").executes(c->{viewLifetime=true;saveSettings();return show(c.getSource(),life);}))
+   .then(literal("session").executes(c->{setHudPeriod(false);return show(c.getSource(),session);}))
+   .then(literal("lifetime").executes(c->{setHudPeriod(true);return show(c.getSource(),life);}))
    .then(literal("history").executes(c->showHistory(c.getSource(),0))
     .then(literal("jackpots").executes(c->showHistory(c.getSource(),1)))
     .then(literal("deletes").executes(c->showHistory(c.getSource(),2))))
@@ -231,7 +232,12 @@ public class Tracker implements ClientModInitializer {
   @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float t){}
   int left(){int panel=Math.min(width-16,Math.max(320,Math.min(560,(int)(width*0.65))));return (width-panel)/2;}
   int right(){return width-left();}int topY(){return Math.max(8,height/12);}int bottom(){return height-topY();}
-  int side(){return left()+Math.min(112,(right()-left())/4);}int start(){return topY()+38;}
+  int side(){return left()+Math.min(112,(right()-left())/4);}int start(){return topY()+62;}
+  int modeButtonWidth(){return Math.min(78,(right()-left()-24)/2);}
+  int modeButtonX(boolean lifetime){return (left()+right())/2+(lifetime?2:-modeButtonWidth()-2);}
+  int modeButtonY(){return topY()+31;}
+  boolean modeHit(MouseButtonEvent e,boolean lifetime){int x=modeButtonX(lifetime),y=modeButtonY();return e.x()>=x&&e.x()<x+modeButtonWidth()&&e.y()>=y&&e.y()<y+20;}
+  void drawModeButton(GuiGraphicsExtractor g,boolean lifetime){var f=Minecraft.getInstance().font;int x=modeButtonX(lifetime),y=modeButtonY(),w=modeButtonWidth();boolean selected=viewLifetime==lifetime;g.fill(x,y,x+w,y+20,selected?0xFF285C38:0xFF454550);String label=mode(lifetime);g.text(f,label,x+(w-f.width(label))/2,y+6,selected?0xFF77FF99:0xFFFFFFFF,true);}
   int rh(){return 44;}int capacity(){return Math.max(1,(bottom()-start()-20)/rh());}
   String on(boolean value){return value?"ON":"OFF";}
   String[][] rows(){return switch(tab){
@@ -265,7 +271,7 @@ public class Tracker implements ClientModInitializer {
    case 4 -> {
     var entries=history.view(historyAll,historyFilter);
     int n=Math.min(50,entries.size());String[][] a=new String[n+3][3];
-    a[0]=new String[]{"Period",historyAll?"Lifetime":"Session","Choose which rolls to display."};
+    a[0]=new String[]{"History period",historyAll?"Lifetime":"Session","Filter history only; HUD mode is above."};
     a[1]=new String[]{"Filter",new String[]{"All","Jackpots","Deletes"}[historyFilter],"Filter events by outcome."};
     a[2]=new String[]{"Export CSV","Export","Export all recorded rolls."};
     for(int i=0;i<n;i++){
@@ -289,7 +295,8 @@ public class Tracker implements ClientModInitializer {
    g.fill(l-2,y-2,r+2,b+2,0xFF555560);g.fill(l,y,r,b,0xFF17171D);
    g.fill(l+4,y+4,r-4,y+26,0xFF25252E);
    String title="Archfiend Tracker | Settings";g.text(f,title,(l+r-f.width(title))/2,y+11,0xFF77FF99,true);
-   g.fill(l+5,y+30,side,b-5,0xFF202028);
+   drawModeButton(g,false);drawModeButton(g,true);
+   g.fill(l+5,start()-6,side,b-5,0xFF202028);
    String[] tabs={"Display","Pricing","Leaderboard","Statistics","History","Advanced"};
    for(int i=0;i<tabs.length;i++){
     int yy=start()+i*24;g.fill(l+9,yy,side-4,yy+21,i==tab?0xFF41414F:0xFF282830);
@@ -321,7 +328,10 @@ public class Tracker implements ClientModInitializer {
   void slider(double mx){int x=side()+6,control=Math.min(x+(right()-6-x)/2-5,x+100);
    opacity=Math.clamp((int)Math.round(255*(mx-x-6)/Math.max(1,control-x-6)),0,255);dirty=true;}
   @Override public boolean mouseClicked(MouseButtonEvent e,boolean dbl){
-   if(e.button()!=0||e.y()<start()||e.y()>=bottom()-20||e.x()<left()||e.x()>right())return false;
+   if(e.button()!=0)return false;
+   if(modeHit(e,false)){setHudPeriod(false);return true;}
+   if(modeHit(e,true)){setHudPeriod(true);return true;}
+   if(e.y()<start()||e.y()>=bottom()-20||e.x()<left()||e.x()>right())return false;
    if(e.x()<side()){
     int i=(int)(e.y()-start())/24;if(i<6){tab=i;offset=0;}return true;
    }
@@ -333,7 +343,7 @@ public class Tracker implements ClientModInitializer {
      case 2 -> compact=!compact;
      case 3 -> {sliding=true;slider(e.x());}
      case 4 -> {x=y=8;scale=1;}
-     case 5 -> viewLifetime=!viewLifetime;
+     case 5 -> {setHudPeriod(!viewLifetime);return true;}
      case 6 -> hideIdle=!hideIdle;
     }}
     case 1 -> {if(i==0)order=!order;else if(i==1)market.request();else if(i==2)notifyPlayer(market.status());}
