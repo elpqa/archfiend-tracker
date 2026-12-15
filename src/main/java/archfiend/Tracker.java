@@ -111,13 +111,13 @@ public class Tracker implements ClientModInitializer {
     "Best jackpot: "+(best==null?"none":"+"+coins(best.coins())+" "+best.item()),
     "Worst delete: "+(worst==null?"none":"-"+coins(worst.coins())+" "+worst.item())};
  }
- private String[] hudLines(){String[] all=lines(viewLifetime?life:session);var out=new ArrayList<String>();out.add(mode(viewLifetime)+" statistics");
+ private String[] hudLines(){String[] all=lines(viewLifetime?life:session);var out=new ArrayList<String>();out.add(mode(viewLifetime)+" Statistics");
   for(int i=0;i<all.length;i++)if(stat(STAT_KEYS[i],STAT_DEFAULT[i]))out.add(all[i]);
   return out.toArray(String[]::new);
  }
  private String[] rankings(){
   Properties selected=boardLifetime()?life:session;
-  var out=new ArrayList<String>();out.add(mode(boardLifetime())+" leaderboard");
+  var out=new ArrayList<String>();out.add(mode(boardLifetime())+" Leaderboard");
   for(String side:List.of("W:","L:")){
    out.add("Top "+top+(side.equals("W:")?" Jackpots":" Deletes"));
    var keys=selected.stringPropertyNames().stream().filter(k->k.startsWith(side)&&Double.isFinite(price(k.substring(2)))).sorted(Comparator.<String>comparingDouble(k->price(k.substring(2))*count(selected,k)).reversed().thenComparing(k->k)).toList();
@@ -127,9 +127,13 @@ public class Tracker implements ClientModInitializer {
  }
  private void rebuild(){if(!dirty&&lastMarket==market.snapshot())return;lastMarket=market.snapshot();mainLines=hudLines();boardLines=rankings();dirty=false;}
  private boolean header(String line){return line.startsWith("Top ");}
- private String formatted(String line){return line.startsWith("Net:")||header(line)?"§l"+line:line;}
+ private boolean panelTitle(String line){return line.equals("Session Statistics")||line.equals("Lifetime Statistics")||line.equals("Session Leaderboard")||line.equals("Lifetime Leaderboard");}
+ private static final int TITLE_HEIGHT=16, REPEAT_COLOR=0xFFAAAAAA;
+ private static final java.util.regex.Pattern REPEAT_SUFFIX=java.util.regex.Pattern.compile(" \\(\\d+\\)$");
+ private String repeatSuffix(String label){var m=REPEAT_SUFFIX.matcher(label);return m.find()?m.group():"";}
+ private String formatted(String line){return line.startsWith("Net:")||header(line)||panelTitle(line)?"§l"+line:line;}
  private int panelWidth(String[] a){int w=0;for(String line:a)w=Math.max(w,Minecraft.getInstance().font.width(formatted(line)));return w+16;}
- private int panelHeight(String[] a){int h=8;for(int i=0;i<a.length;i++)h+=header(a[i])?(i<=1?16:20):11;return h;}
+ private int panelHeight(String[] a){int h=8;for(int i=0;i<a.length;i++)h+=panelTitle(a[i])?TITLE_HEIGHT:header(a[i])?(i<=1?16:20):11;return h;}
  private int mainLineColor(String line){
   if(line.startsWith("Jackpots:")||line.startsWith("Gain:"))return 0xFF55FF55;
   if(line.startsWith("Deleted:")||line.startsWith("Loss:"))return 0xFFFF5555;
@@ -146,6 +150,13 @@ public class Tracker implements ClientModInitializer {
   int color=0xFFFFFFFF,yy=0;
   for(int i=0;i<a.length;i++){
    String line=a[i];
+   if(i==0&&panelTitle(line)){
+    int accent=line.startsWith("Lifetime")?0xFFFFD166:0xFF55FFFF;
+    String title=formatted(line);
+    g.text(f,title,(w-10-f.width(title))/2,yy,accent,true);
+    g.fill(0,yy+11,w-10,yy+12,accent);
+    yy+=TITLE_HEIGHT;continue;
+   }
    if(leaderboard&&header(line)){
     color=line.endsWith("Jackpots")?0xFF55FF55:0xFFFF5555;
     if(i>1){g.fill(0,yy,w-10,yy+1,0xFF777777);yy+=4;}
@@ -155,8 +166,12 @@ public class Tracker implements ClientModInitializer {
     int split=line.lastIndexOf(' ');String amount=line.substring(split+1);
     String label=line.substring(0,split);int dot=label.indexOf(". ");
     String index=label.substring(0,dot+2),name=label.substring(dot+2);
+    String repeat=repeatSuffix(name);
+    String item=name.substring(0,name.length()-repeat.length());
+    int nameX=f.width(index);
     g.text(f,index,0,yy,color,true);
-    g.text(f,name,f.width(index),yy,showRarity?market.itemColor(name):color,true);
+    g.text(f,item,nameX,yy,showRarity?market.itemColor(item):color,true);
+    if(!repeat.isEmpty())g.text(f,repeat,nameX+f.width(item),yy,REPEAT_COLOR,true);
     g.text(f,amount,w-10-f.width(amount),yy,color,true);
    }else g.text(f,formatted(line),0,yy,leaderboard?color:mainLineColor(line),true);
    yy+=11;
