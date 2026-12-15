@@ -1,43 +1,65 @@
-ARCHFIEND TRACKER 0.7.0 — SOURCE CODE
-Minecraft 26.2 / Fabric Loader 0.19.3 / Java 25 / Gradle 9.5.1
+## Commands
 
-UPDATED FEATURES (all except the profit graph):
-- Existing session/lifetime counters, Bazaar/AH/NPC lookup, compact duplicate leaderboard and movable HUD retained.
-- Active rolling timer (stops after 2 minutes without a roll), approximate profit/hour and profit/roll.
-- Current and record win/delete streaks; best and worst rolls recorded since 0.7.0.
-- Individual per-statistic visibility toggles and session/lifetime HUD switch.
-- Catalogue-based item rarity colours and optional hide-when-idle.
-- Roll history recorded with UTC timestamps, outcome, item, stack count and original recorded coin value.
-- Session/lifetime and jackpot/delete history filters; CSV export for all recorded events.
-- Optional milestones, duplicate-message suppression and daily rolling backups (5 most recent days).
-- Optional Mod Menu configuration integration (requires Mod Menu installed for Configure button).
+All Archfiend Tracker commands use the `/archfiend` prefix.
 
-SETTINGS: /archfiend
-COMMANDS: /archfiend session | lifetime | reset | toggle | leaderboard | price "Item Name" COINS
-          /archfiend history | history jackpots | history deletes | export | backup
-          /archfiend status | refresh | unpriced | items | position X Y
+### General Commands
 
-NEW FILES:
- config/archfiend-tracker/history-v7.jsonl  — historical events from v0.7.0 onward
- config/archfiend-tracker/exports/           — exported history in CSV form
- config/archfiend-tracker/backups/           — daily statistics/settings backups
- Existing lifetime.properties, prices.properties, hud-v6.properties and market-v6.json are reused.
+| Command | Description |
+|---|---|
+| `/archfiend` | Opens the configuration menu. |
+| `/archfiend config` | Opens the configuration menu. |
+| `/archfiend toggle` | Toggles the main tracker HUD. |
+| `/archfiend position <x> <y>` | Manually sets the HUD position. |
 
-IMPORTANT: Your original custom icon.png was not included in the files uploaded here.
-KEEP your current src/main/resources/icon.png on GitHub. The new fabric.mod.json references it.
-If creating a new repository from this ZIP alone, add your existing icon.png there first.
-Do not upload the outer version folder; upload the contents to the repository root.
+### Statistics
 
-VALUE NOTES:
-- Gross coins and per-hour estimates are based on CURRENT market prices, not realized profit.
-- Previously recorded (pre-0.7.0) lifetime counts are preserved; exact old event timestamps,
-  streaks and transaction-time prices cannot be reconstructed.
-- A new history entry stores the market estimate at the moment it was detected; unpriced is marked empty in CSV.
-- Profit/hour needs 30 seconds of measured active rolling before showing an estimate.
-- History uses UTC and CSV is written to the local Minecraft configuration folder.
-- Item rarity colours are based on the public Hypixel items catalogue and might be missing for uncatalogued items.
-- Mod Menu is OPTIONAL; /archfiend works without it.
+| Command | Description |
+|---|---|
+| `/archfiend session` | Switches the HUD to session statistics and displays them in chat. |
+| `/archfiend lifetime` | Switches the HUD to lifetime statistics and displays them in chat. |
+| `/archfiend reset` | Resets session statistics without affecting lifetime statistics or roll history. |
+| `/archfiend items` | Displays all tracked session items and their roll counts. |
 
-BUILD / TEST:
-Your GitHub Actions job performs the Java 25 Fabric compile and checks the final JAR.
-Not fully compilation- or in-game-tested in this environment. Keep the working 0.6.4 JAR.
+### Leaderboard
+
+| Command | Description |
+|---|---|
+| `/archfiend leaderboard` | Toggles the jackpot and delete leaderboard. |
+| `/archfiend leaderboard session` | Displays session leaderboard statistics. |
+| `/archfiend leaderboard lifetime` | Displays lifetime leaderboard statistics. |
+| `/archfiend leaderboard follow` | Automatically matches the leaderboard to the main HUD's statistics mode. |
+
+### Market Pricing
+
+| Command | Description |
+|---|---|
+| `/archfiend status` | Displays the current market API and pricing cache status. |
+| `/archfiend refresh` | Requests an updated market price cache. |
+| `/archfiend unpriced` | Lists session items that could not be automatically priced. |
+| `/archfiend price <item> <coins>` | Manually overrides the price of a specific item. |
+
+**Manual price example:**
+
+`/archfiend price "Flawless Peridot Gemstone" 2500000`
+
+Manual prices are saved and take priority over automatic market prices. Item names containing spaces must be enclosed in quotation marks.
+
+### Roll History & Data Management
+
+| Command | Description |
+|---|---|
+| `/archfiend history` | Displays the 10 most recent recorded rolls. |
+| `/archfiend history jackpots` | Displays the 10 most recent jackpots. |
+| `/archfiend history deletes` | Displays the 10 most recent deletes. |
+| `/archfiend export` | Exports recorded roll history to a CSV file. |
+| `/archfiend backup` | Creates a manual backup of tracker data. |
+
+### Important Notes
+
+- Session and lifetime statistics persist between Minecraft restarts.
+- Resetting the session does not delete lifetime statistics or roll history.
+- Market prices are estimates obtained from Bazaar, Auction House and NPC pricing sources.
+- A `~` symbol beside net profit indicates that some items remain unpriced.
+- Detailed timestamped roll history is available for rolls recorded from v0.7.0 onwards.
+- Tracker data is stored locally in `config/archfiend-tracker/`.
+- No Hypixel API key is required.
