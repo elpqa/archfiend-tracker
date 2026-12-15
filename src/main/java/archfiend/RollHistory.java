@@ -97,6 +97,31 @@ final class RollHistory {
     int sessionBestWinStreak() { return sessionBestWinStreak; }
     int sessionBestLossStreak() { return sessionBestLossStreak; }
 
+    private static long readLong(Properties p, String key, long fallback) {
+        try { return Long.parseLong(p.getProperty(key)); } catch (Exception e) { return fallback; }
+    }
+
+    void storeSession(Properties p) {
+        p.setProperty("session.start", Long.toString(sessionStart));
+        p.setProperty("session.activeNanos", Long.toString(activeNanos));
+        p.setProperty("session.streak", Integer.toString(sessionStreak));
+        p.setProperty("session.streakWin", Boolean.toString(sessionStreakWin));
+        p.setProperty("session.bestWin", Integer.toString(sessionBestWinStreak));
+        p.setProperty("session.bestLoss", Integer.toString(sessionBestLossStreak));
+    }
+
+    void restoreSession(Properties p) {
+        sessionStart = Math.max(0, Math.min(System.currentTimeMillis(), readLong(p,"session.start",System.currentTimeMillis())));
+        activeNanos = Math.max(0, readLong(p,"session.activeNanos",0));
+        sessionStreak = Math.max(0, getInt(p,"session.streak"));
+        sessionStreakWin = Boolean.parseBoolean(p.getProperty("session.streakWin","false"));
+        sessionBestWinStreak = Math.max(0, getInt(p,"session.bestWin"));
+        sessionBestLossStreak = Math.max(0, getInt(p,"session.bestLoss"));
+        // Never include offline time or reuse a monotonic clock across launches.
+        lastTickNanos = System.nanoTime();
+        lastRollNanos = 0;
+    }
+
     void resetSession() {
         activeNanos = 0;
         lastTickNanos = System.nanoTime();
@@ -227,7 +252,7 @@ final class RollHistory {
         Path destination = directory.resolve("backups").resolve(day);
         if (!force && Files.isDirectory(destination)) return destination;
         Files.createDirectories(destination);
-        for (String name : List.of("lifetime.properties", "prices.properties", "hud-v6.properties", "history-v7.jsonl")) {
+        for (String name : List.of("lifetime.properties", "prices.properties", "hud-v6.properties", "history-v7.jsonl", "session-v7.properties")) {
             Path source = directory.resolve(name);
             if (Files.isRegularFile(source)) Files.copy(source, destination.resolve(name), StandardCopyOption.REPLACE_EXISTING);
         }

@@ -30,7 +30,7 @@ public class Tracker implements ClientModInitializer {
  private final Market market=new Market(); private final Properties settings=new Properties();
  private final RollHistory history=new RollHistory(dir);
  private boolean viewLifetime=false,hideIdle=false,showRarity=true,milestones=false;
- private int milestoneMillions=10,historyFilter=0; private boolean historyAll=false;
+ private int milestoneMillions=10,historyFilter=0,boardPeriod=0; private boolean historyAll=false;
  private static final String[] STAT_KEYS={"rolls","jackpots","deleted","winrate","gain","loss","net","timer","perhour","perroll","streak","bestwin","bestloss","bestjackpot","bestdelete"};
  private static final String[] STAT_NAMES={"Rolls","Jackpots","Deletes","Win rate","Gain","Loss","Net profit","Active timer","Profit per hour","Profit per roll","Current streak","Longest jackpots","Longest deletes","Best jackpot","Worst delete"};
  private static final boolean[] STAT_DEFAULT={true,true,true,true,true,true,true,true,true,true,false,false,false,false,false};
@@ -41,9 +41,21 @@ public class Tracker implements ClientModInitializer {
  private Market.Snapshot lastMarket; private String[] mainLines={}, boardLines={}; private int netColor=0xFFFFFFFF;
  private int integer(String k,int d,int min,int max){try{return Math.clamp(Integer.parseInt(settings.getProperty(k)),min,max);}catch(Exception e){return d;}}
  private boolean bool(String k,boolean d){return Boolean.parseBoolean(settings.getProperty(k,Boolean.toString(d)));}
- private void loadSettings(){load(settings,"hud-v6.properties");x=integer("x",8,3,10000);y=integer("y",8,3,10000);bx=integer("bx",180,3,10000);by=integer("by",8,3,10000);scale=integer("scale",10,5,20)/10f;boardScale=integer("boardScale",10,5,20)/10f;opacity=integer("opacity",153,0,255);boardOpacity=integer("boardOpacity",153,0,255);top=integer("top",5,1,10);visible=bool("visible",true);compact=bool("compact",false);order=bool("order",false);board=bool("board",false);viewLifetime=bool("viewLifetime",false);hideIdle=bool("hideIdle",false);showRarity=bool("showRarity",true);milestones=bool("milestones",false);milestoneMillions=integer("milestoneMillions",10,1,1000);}
- private void saveSettings(){Object[] vals={"x",x,"y",y,"bx",bx,"by",by,"scale",Math.round(scale*10),"boardScale",Math.round(boardScale*10),"opacity",opacity,"boardOpacity",boardOpacity,"top",top,"visible",visible,"compact",compact,"order",order,"board",board,"viewLifetime",viewLifetime,"hideIdle",hideIdle,"showRarity",showRarity,"milestones",milestones,"milestoneMillions",milestoneMillions};for(int i=0;i<vals.length;i+=2)settings.setProperty(vals[i].toString(),vals[i+1].toString());save(settings,"hud-v6.properties");dirty=true;}
+ private void loadSettings(){load(settings,"hud-v6.properties");x=integer("x",8,3,10000);y=integer("y",8,3,10000);bx=integer("bx",180,3,10000);by=integer("by",8,3,10000);scale=integer("scale",10,5,20)/10f;boardScale=integer("boardScale",10,5,20)/10f;opacity=integer("opacity",153,0,255);boardOpacity=integer("boardOpacity",153,0,255);top=integer("top",5,1,10);visible=bool("visible",true);compact=bool("compact",false);order=bool("order",false);board=bool("board",false);viewLifetime=bool("viewLifetime",false);boardPeriod=integer("boardPeriod",0,0,2);hideIdle=bool("hideIdle",false);showRarity=bool("showRarity",true);milestones=bool("milestones",false);milestoneMillions=integer("milestoneMillions",10,1,1000);}
+ private void saveSettings(){Object[] vals={"x",x,"y",y,"bx",bx,"by",by,"scale",Math.round(scale*10),"boardScale",Math.round(boardScale*10),"opacity",opacity,"boardOpacity",boardOpacity,"top",top,"visible",visible,"compact",compact,"order",order,"board",board,"viewLifetime",viewLifetime,"boardPeriod",boardPeriod,"hideIdle",hideIdle,"showRarity",showRarity,"milestones",milestones,"milestoneMillions",milestoneMillions};for(int i=0;i<vals.length;i+=2)settings.setProperty(vals[i].toString(),vals[i+1].toString());save(settings,"hud-v6.properties");dirty=true;}
  private boolean lifeDirty=false;
+ private long lastSavedActiveSeconds=-1;
+ private void loadSession(){
+  Properties stored=new Properties();load(stored,"session-v7.properties");
+  for(String k:stored.stringPropertyNames())if(k.startsWith("W:")||k.startsWith("L:"))session.setProperty(k,stored.getProperty(k));
+  history.restoreSession(stored);lastSavedActiveSeconds=history.activeSeconds();
+ }
+ private void saveSession(){
+  Properties stored=new Properties();stored.putAll(session);history.storeSession(stored);
+  save(stored,"session-v7.properties");lastSavedActiveSeconds=history.activeSeconds();
+ }
+ private void resetSession(){session.clear();history.resetSession();saveSession();dirty=true;}
+
  private String coins(double v){if(!compact||Math.abs(v)<1000)return String.format(Locale.ROOT,"%,.0f",v);String[] u={"K","M","B","T"};int i=0;v/=1000;while(Math.abs(v)>=999.995&&i<3){v/=1000;i++;}return String.format(Locale.ROOT,"%.2f",v).replaceAll("0+$", "").replaceAll("\\.$", "")+u[i];}
  private String signed(double v){return (v>=0?"+":"-")+coins(Math.abs(v));}
  private void load(Properties p,String name){try(var in=Files.newInputStream(dir.resolve(name))){p.load(in);}catch(IOException ignored){}}
@@ -75,6 +87,9 @@ public class Tracker implements ClientModInitializer {
    if(current>previous&&current>0)notifyPlayer("Archfiend: "+(after>=0?"Profit":"Loss")+" milestone " + signed(after));
   }
  }
+ private String mode(boolean lifetime){return lifetime?"Lifetime":"Session";}
+ private boolean boardLifetime(){return boardPeriod==2||(boardPeriod==0&&viewLifetime);}
+ private String boardMode(){return boardPeriod==0?"Follow HUD":mode(boardPeriod==2);}
  private String[] lines(Properties p){Totals t=totals(p),active=totals(session);
   if(p==session)netColor=t.net()>0?0xFF55FF55:t.net()<0?0xFFFF5555:0xFFFFFFFF;
   long seconds=history.activeSeconds();
@@ -86,8 +101,8 @@ public class Tracker implements ClientModInitializer {
   return new String[]{"Rolls: "+t.rolls(),"Jackpots: "+t.wins(),"Deleted: "+t.losses(),
     String.format(Locale.ROOT,"Win rate: %.2f%%",t.rolls()==0?0:100.0*t.wins()/t.rolls()),
     "Gain: +"+coins(t.gain()),"Loss: -"+coins(t.loss()),"Net: "+(t.unknown()>0?"~":"")+signed(t.net()),
-    "Active: "+RollHistory.time(seconds),
-    "Profit/hr: "+(Double.isFinite(perHour)?(active.unknown()>0?"~":"")+signed(perHour):"-- (need 30s)"),
+    (p==life?"Session active: ":"Active: ")+RollHistory.time(seconds),
+    (p==life?"Session profit/hr: ":"Profit/hr: ")+(Double.isFinite(perHour)?(active.unknown()>0?"~":"")+signed(perHour):"-- (need 30s)"),
     "Profit/roll: "+(Double.isFinite(perRoll)?(t.unknown()>0?"~":"")+signed(perRoll):"--"),
     "Streak: "+streak,
     "Longest jackpots: "+(p==life?RollHistory.lifetimeBest(life,true):history.sessionBestWinStreak()),
@@ -95,21 +110,30 @@ public class Tracker implements ClientModInitializer {
     "Best jackpot: "+(best==null?"none":"+"+coins(best.coins())+" "+best.item()),
     "Worst delete: "+(worst==null?"none":"-"+coins(worst.coins())+" "+worst.item())};
  }
- private String[] hudLines(){String[] all=lines(viewLifetime?life:session);var out=new ArrayList<String>();
+ private String[] hudLines(){String[] all=lines(viewLifetime?life:session);var out=new ArrayList<String>();out.add(mode(viewLifetime)+" statistics");
   for(int i=0;i<all.length;i++)if(stat(STAT_KEYS[i],STAT_DEFAULT[i]))out.add(all[i]);
   return out.toArray(String[]::new);
  }
- private String[] rankings(){var out=new ArrayList<String>();for(String side:List.of("W:","L:")){out.add("Top "+top+(side.equals("W:")?" Jackpots":" Deletes"));var keys=session.stringPropertyNames().stream().filter(k->k.startsWith(side)&&Double.isFinite(price(k.substring(2)))).sorted(Comparator.<String>comparingDouble(k->price(k.substring(2))*count(session,k)).reversed().thenComparing(k->k)).toList();int i=0;for(String k:keys){long n=count(session,k);if(n<=0)continue;out.add((++i)+". "+k.substring(2)+(n>1?" ("+n+")":"")+" "+coins(price(k.substring(2))*n));if(i>=top)break;}if(i==0)out.add("No priced rolls");}return out.toArray(String[]::new);}
+ private String[] rankings(){
+  Properties selected=boardLifetime()?life:session;
+  var out=new ArrayList<String>();out.add(mode(boardLifetime())+" leaderboard");
+  for(String side:List.of("W:","L:")){
+   out.add("Top "+top+(side.equals("W:")?" Jackpots":" Deletes"));
+   var keys=selected.stringPropertyNames().stream().filter(k->k.startsWith(side)&&Double.isFinite(price(k.substring(2)))).sorted(Comparator.<String>comparingDouble(k->price(k.substring(2))*count(selected,k)).reversed().thenComparing(k->k)).toList();
+   int i=0;for(String k:keys){long n=count(selected,k);if(n<=0)continue;out.add((++i)+". "+k.substring(2)+(n>1?" ("+n+")":"")+" "+coins(price(k.substring(2))*n));if(i>=top)break;}
+   if(i==0)out.add("No priced rolls");
+  }return out.toArray(String[]::new);
+ }
  private void rebuild(){if(!dirty&&lastMarket==market.snapshot())return;lastMarket=market.snapshot();mainLines=hudLines();boardLines=rankings();dirty=false;}
  private boolean header(String line){return line.startsWith("Top ");}
  private String formatted(String line){return line.startsWith("Net:")||header(line)?"§l"+line:line;}
  private int panelWidth(String[] a){int w=0;for(String line:a)w=Math.max(w,Minecraft.getInstance().font.width(formatted(line)));return w+16;}
- private int panelHeight(String[] a){int h=8;for(int i=0;i<a.length;i++)h+=header(a[i])?(i==0?16:20):11;return h;}
+ private int panelHeight(String[] a){int h=8;for(int i=0;i<a.length;i++)h+=header(a[i])?(i<=1?16:20):11;return h;}
  private int mainLineColor(String line){
   if(line.startsWith("Jackpots:")||line.startsWith("Gain:"))return 0xFF55FF55;
   if(line.startsWith("Deleted:")||line.startsWith("Loss:"))return 0xFFFF5555;
   if(line.startsWith("Net:"))return line.contains("-")?0xFFFF5555:line.contains("+")?0xFF55FF55:0xFFFFFFFF;
-  if(line.startsWith("Profit/hr:")||line.startsWith("Profit/roll:"))return line.contains("-")?0xFFFF7777:line.contains("+")?0xFF55FFFF:0xFFCCCCCC;
+  if(line.startsWith("Profit/hr:")||line.startsWith("Session profit/hr:")||line.startsWith("Profit/roll:"))return line.contains("-")?0xFFFF7777:line.contains("+")?0xFF55FFFF:0xFFCCCCCC;
   if(line.startsWith("Streak:"))return 0xFFFFAA00;
   return 0xFFFFFFFF;
  }
@@ -123,7 +147,7 @@ public class Tracker implements ClientModInitializer {
    String line=a[i];
    if(leaderboard&&header(line)){
     color=line.endsWith("Jackpots")?0xFF55FF55:0xFFFF5555;
-    if(i>0){g.fill(0,yy,w-10,yy+1,0xFF777777);yy+=4;}
+    if(i>1){g.fill(0,yy,w-10,yy+1,0xFF777777);yy+=4;}
     g.text(f,formatted(line),0,yy,color,true);g.fill(0,yy+10,w-10,yy+11,color);yy+=16;continue;
    }
    if(leaderboard&&line.matches("[0-9]+\\. .*")){
@@ -138,7 +162,7 @@ public class Tracker implements ClientModInitializer {
   }
   g.pose().popMatrix();
  }
- private int show(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource s,Properties p){for(String line:lines(p))s.sendFeedback(Component.literal(line));return 1;}
+ private int show(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource s,Properties p){s.sendFeedback(Component.literal(mode(p==life)+" statistics"));for(String line:lines(p))s.sendFeedback(Component.literal(line));return 1;}
  private int showHistory(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source,int filter){
   var records=history.view(true,filter);source.sendFeedback(Component.literal("Archfiend history (latest 10, UTC):"));
   int n=Math.min(10,records.size());
@@ -153,7 +177,7 @@ public class Tracker implements ClientModInitializer {
   catch(IOException e){source.sendFeedback(Component.literal("CSV export failed: "+e.getMessage()));}return 1;
  }
  private int backup(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source){
-  try{save(life,"lifetime.properties");saveSettings();source.sendFeedback(Component.literal("Backup: "+history.backup(true).toAbsolutePath()));}
+  try{save(life,"lifetime.properties");saveSession();saveSettings();source.sendFeedback(Component.literal("Backup: "+history.backup(true).toAbsolutePath()));}
   catch(IOException e){source.sendFeedback(Component.literal("Backup failed: "+e.getMessage()));}return 1;
  }
  public static Screen configScreen(Screen parent){return instance==null?parent:instance.new Config(parent);}
@@ -162,12 +186,12 @@ public class Tracker implements ClientModInitializer {
   instance=this;
   load(life,"lifetime.properties");load(prices,"prices.properties");
   for(String k:new ArrayList<>(prices.stringPropertyNames()))prices.putIfAbsent(Market.normalize(k),prices.getProperty(k));
-  loadSettings();market.start();
+  loadSettings();loadSession();market.start();
   try{history.backup(false);}catch(IOException e){System.err.println("Archfiend backup failed: "+e);}
-  ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{if(lifeDirty)save(life,"lifetime.properties");market.stop();});
+  ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{if(lifeDirty)save(life,"lifetime.properties");saveSession();market.stop();});
   ClientTickEvents.END_CLIENT_TICK.register(mc->{history.tick();ticks++;
    if(ticks%1200==0)try{history.backup(false);}catch(IOException e){System.err.println("Archfiend backup failed: "+e);}
-   if(ticks%20==0){dirty=true;if(lifeDirty){save(life,"lifetime.properties");lifeDirty=false;}}
+   if(ticks%20==0){dirty=true;if(lifeDirty||history.activeSeconds()!=lastSavedActiveSeconds)saveSession();if(lifeDirty){save(life,"lifetime.properties");lifeDirty=false;}}
    if(openDelay>=0&&openDelay--==0)mc.gui.setScreen(new Config(null));
   });
   ClientReceiveMessageEvents.GAME.register((message,overlay)->{if(!overlay)receive(message.getString());});
@@ -178,8 +202,8 @@ public class Tracker implements ClientModInitializer {
   });
   ClientCommandRegistrationCallback.EVENT.register((d,access)->d.register(literal("archfiend").executes(c->{openDelay=2;return 1;})
    .then(literal("config").executes(c->{openDelay=2;return 1;}))
-   .then(literal("session").executes(c->show(c.getSource(),session)))
-   .then(literal("lifetime").executes(c->show(c.getSource(),life)))
+   .then(literal("session").executes(c->{viewLifetime=false;saveSettings();return show(c.getSource(),session);}))
+   .then(literal("lifetime").executes(c->{viewLifetime=true;saveSettings();return show(c.getSource(),life);}))
    .then(literal("history").executes(c->showHistory(c.getSource(),0))
     .then(literal("jackpots").executes(c->showHistory(c.getSource(),1)))
     .then(literal("deletes").executes(c->showHistory(c.getSource(),2))))
@@ -189,8 +213,11 @@ public class Tracker implements ClientModInitializer {
     if((k.startsWith("W:")||k.startsWith("L:"))&&!Double.isFinite(price(k.substring(2))))c.getSource().sendFeedback(Component.literal(k+": "+count(session,k)));return 1;}))
    .then(literal("status").executes(c->{c.getSource().sendFeedback(Component.literal(market.status()));return 1;}))
    .then(literal("refresh").executes(c->{market.request();c.getSource().sendFeedback(Component.literal("Price refresh queued"));return 1;}))
-   .then(literal("leaderboard").executes(c->{board=!board;saveSettings();return 1;}))
-   .then(literal("reset").executes(c->{session.clear();history.resetSession();dirty=true;c.getSource().sendFeedback(Component.literal("Session reset; lifetime and history preserved"));return 1;}))
+   .then(literal("leaderboard").executes(c->{board=!board;saveSettings();return 1;})
+    .then(literal("session").executes(c->{boardPeriod=1;saveSettings();c.getSource().sendFeedback(Component.literal("Leaderboard: Session"));return 1;}))
+    .then(literal("lifetime").executes(c->{boardPeriod=2;saveSettings();c.getSource().sendFeedback(Component.literal("Leaderboard: Lifetime"));return 1;}))
+    .then(literal("follow").executes(c->{boardPeriod=0;saveSettings();c.getSource().sendFeedback(Component.literal("Leaderboard follows HUD"));return 1;})))
+   .then(literal("reset").executes(c->{resetSession();c.getSource().sendFeedback(Component.literal("Session reset; lifetime and history preserved"));return 1;}))
    .then(literal("toggle").executes(c->{visible=!visible;saveSettings();return 1;}))
    .then(literal("items").executes(c->{for(String k:new TreeSet<>(session.stringPropertyNames()))c.getSource().sendFeedback(Component.literal(k+": "+count(session,k)));return 1;}))
    .then(literal("position").then(argument("x",IntegerArgumentType.integer(3)).then(argument("y",IntegerArgumentType.integer(3)).executes(c->{x=IntegerArgumentType.getInteger(c,"x");y=IntegerArgumentType.getInteger(c,"y");saveSettings();return 1;}))))
@@ -214,7 +241,7 @@ public class Tracker implements ClientModInitializer {
     {"Compact prices",on(compact),"Use K, M and B for values."},
     {"Background opacity",Math.round(opacity*100f/255)+"%","Drag to adjust darkness."},
     {"Reset HUD position","Reset","Restore original layout."},
-    {"Lifetime HUD",on(viewLifetime),"Switch session / lifetime totals."},
+    {"HUD period",mode(viewLifetime),"Switch session / lifetime totals."},
     {"Hide when idle",on(hideIdle),"Hide after 2 minutes without a roll."}
    };
    case 1 -> new String[][]{
@@ -227,7 +254,8 @@ public class Tracker implements ClientModInitializer {
     {"Top entries",Integer.toString(top),"Cycle from 1 to 10."},
     {"Leaderboard position","Edit","Drag or resize leaderboard."},
     {"Reset position","Reset","Restore leaderboard layout."},
-    {"Item rarity colours",on(showRarity),"Colours from Hypixel's item catalogue."}
+    {"Item rarity colours",on(showRarity),"Colours from Hypixel's item catalogue."},
+    {"Leaderboard period",boardMode(),"Follow HUD or choose a separate period."}
    };
    case 3 -> {
     String[][] a=new String[STAT_NAMES.length][3];
@@ -315,6 +343,7 @@ public class Tracker implements ClientModInitializer {
      case 2 -> {Minecraft.getInstance().gui.setScreen(new Editor(true,parent));return true;}
      case 3 -> {bx=180;by=8;boardScale=1;}
      case 4 -> showRarity=!showRarity;
+     case 5 -> boardPeriod=(boardPeriod+1)%3;
     }}
     case 3 -> {if(i<STAT_KEYS.length)flip("stat."+STAT_KEYS[i],STAT_DEFAULT[i]);}
     case 4 -> {switch(i){
@@ -326,7 +355,7 @@ public class Tracker implements ClientModInitializer {
     case 5 -> {switch(i){
      case 0 -> milestones=!milestones;
      case 1 -> {int[] choices={1,5,10,25,50,100};int k=0;while(k<choices.length&&choices[k]<=milestoneMillions)k++;milestoneMillions=choices[k%choices.length];}
-     case 2 -> {try{save(life,"lifetime.properties");saveSettings();notifyPlayer("Backup: "+history.backup(true).toAbsolutePath());}
+     case 2 -> {try{save(life,"lifetime.properties");saveSession();saveSettings();notifyPlayer("Backup: "+history.backup(true).toAbsolutePath());}
       catch(IOException ex){notifyPlayer("Backup failed: "+ex.getMessage());}}
     }}
    }
