@@ -1,4 +1,4 @@
-Archfiend Tracker 0.6.1 preview — source, not compiled.
+Archfiend Tracker 0.6.3 preview — source, not compiled.
 Build using existing GitHub Actions (Java 25, Gradle 9.5.1).
 /archfiend opens settings; /archfiend session, lifetime, reset, toggle, items,
 position X Y, price "Item Name" COINS, status, refresh, leaderboard.

@@ -20,7 +20,7 @@ final class Market {
  void start(){worker.execute(this::load);worker.scheduleWithFixedDelay(this::refresh,0,5,TimeUnit.MINUTES);}
  void request(){if(queued.compareAndSet(false,true))worker.execute(()->{try{refresh();}finally{queued.set(false);}});}
  void stop(){worker.shutdownNow();}
- private JsonObject get(String url)throws Exception{var r=http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent","ArchfiendTracker/0.6.0").build(),HttpResponse.BodyHandlers.ofString());if(r.statusCode()!=200)throw new IllegalStateException("HTTP "+r.statusCode());return JsonParser.parseString(r.body()).getAsJsonObject();}
+ private JsonObject get(String url)throws Exception{var r=http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent","ArchfiendTracker/0.6.3").build(),HttpResponse.BodyHandlers.ofString());if(r.statusCode()!=200)throw new IllegalStateException("HTTP "+r.statusCode());return JsonParser.parseString(r.body()).getAsJsonObject();}
  private JsonObject fetch(String url,String key){try{var o=get(url);return key==null?o:o.getAsJsonObject(key);}catch(Exception e){System.err.println("Archfiend market: "+e);return null;}}
  private static double num(JsonObject o,String k){try{double n=o.get(k).getAsDouble();return Double.isFinite(n)&&n>0?n:Double.NaN;}catch(Exception e){return Double.NaN;}}
  private static double fallback(double a,double b){return Double.isFinite(a)?a:b;}
