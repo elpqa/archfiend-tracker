@@ -36,7 +36,7 @@ public class Tracker implements ClientModInitializer {
  private static final boolean[] STAT_DEFAULT={true,true,true,true,true,true,true,true,true,true,false,false,false,false,false};
  private boolean stat(String k,boolean fallback){return bool("stat."+k,fallback);}
  private void flip(String k,boolean fallback){settings.setProperty(k,Boolean.toString(!bool(k,fallback)));dirty=true;}
- private void notifyPlayer(String msg){var mc=Minecraft.getInstance();if(mc.player!=null)mc.player.displayClientMessage(Component.literal(msg),false);}
+ private void notifyPlayer(String msg){var mc=Minecraft.getInstance();if(mc.player!=null)mc.player.sendSystemMessage(Component.literal(msg));}
 
  private Market.Snapshot lastMarket; private String[] mainLines={}, boardLines={}; private int netColor=0xFFFFFFFF;
  private int integer(String k,int d,int min,int max){try{return Math.clamp(Integer.parseInt(settings.getProperty(k)),min,max);}catch(Exception e){return d;}}
