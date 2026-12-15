@@ -20,11 +20,12 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.scores.DisplaySlot;
 public class Tracker implements ClientModInitializer {
  private final Properties life=new Properties(), prices=new Properties();
  private final Properties session=new Properties();
  private final Path root=FabricLoader.getInstance().getConfigDir().resolve("archfiend-tracker");
- private Path dir=root; private String profile="default"; private RollHistory history; private String sessionName="Session"; private String search=""; private boolean historical=false; private boolean updateNotified=false; private String[] recentLines={};
+ private Path dir=root; private String profile="default"; private RollHistory history; private String sessionName="Session"; private String search=""; private boolean historical=false; private boolean updateNotified=false; private boolean autoUpdateChecked=false; private String[] recentLines={};
  private boolean visible=true, compact=false, order=false, board=false, dirty=true;
  private int x=8,y=8,bx=180,by=8,opacity=153,boardOpacity=153,top=5,ticks=0,openDelay=-1;
  private float scale=1,boardScale=1;
@@ -250,20 +251,27 @@ public class Tracker implements ClientModInitializer {
  }
  public static Screen configScreen(Screen parent){return instance==null?parent:instance.new Config(parent);}
  private static Tracker instance;
+ private boolean inSkyblock(Minecraft mc){
+  if(mc.player==null)return false;
+  var server=mc.getCurrentServer();
+  if(server==null||!SkyblockContext.hypixelHost(server.ip))return false;
+  var objective=mc.player.connection.scoreboard().getDisplayObjective(DisplaySlot.BY_ID.apply(1));
+  return objective!=null&&SkyblockContext.skyblockTitle(objective.getDisplayName().getString());
+ }
  @Override public void onInitializeClient(){
   instance=this;
   try{String selected=DataFiles.read(root.resolve("active-profile.properties")).getProperty("profile","default");if(DataFiles.safeName(selected)){profile=selected;dir=selected.equals("default")?root:root.resolve("profiles").resolve(selected);}}catch(IOException ignored){}
-  reloadProfile();market.start();if(bool("updates",false))market.checkUpdates();
+  reloadProfile();market.start();
   try{history.backup(false);}catch(IOException e){System.err.println("Archfiend backup failed: "+e);}
   ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{if(lifeDirty)save(life,"lifetime.properties");saveSession();market.stop();});
-  ClientTickEvents.END_CLIENT_TICK.register(mc->{history.tick();ticks++;
+  ClientTickEvents.END_CLIENT_TICK.register(mc->{boolean skyblock=inSkyblock(mc);market.setActive(skyblock);if(skyblock){history.tick();if(bool("updates",false)&&!autoUpdateChecked){autoUpdateChecked=true;market.checkUpdates();}}else history.pauseActivity();ticks++;
    if(ticks%1200==0)try{flush();history.backup(false);}catch(IOException e){System.err.println("Archfiend backup failed: "+e);}
-   if(ticks%20==0){dirty=true;if(bool("updates",false)&&market.updateAvailable()&&!updateNotified&&mc.player!=null){updateNotified=true;notifyPlayer("Archfiend: "+market.updateStatus());}if(Analytics.recover(life,this::price)|Analytics.recover(life,this::price,"hb.")|Analytics.recover(session,this::price))lifeDirty=true;if(lifeDirty||history.activeSeconds()!=lastSavedActiveSeconds)saveSession();if(lifeDirty){save(life,"lifetime.properties");lifeDirty=false;}}
+   if(ticks%20==0){dirty=true;if(skyblock&&bool("updates",false)&&market.updateAvailable()&&!updateNotified&&mc.player!=null){updateNotified=true;notifyPlayer("Archfiend: "+market.updateStatus());}if(Analytics.recover(life,this::price)|Analytics.recover(life,this::price,"hb.")|Analytics.recover(session,this::price))lifeDirty=true;if(lifeDirty||history.activeSeconds()!=lastSavedActiveSeconds)saveSession();if(lifeDirty){save(life,"lifetime.properties");lifeDirty=false;}}
    if(openDelay>=0&&openDelay--==0)mc.gui.setScreen(new Config(null));
   });
-  ClientReceiveMessageEvents.GAME.register((message,overlay)->{if(!overlay)receive(message.getString());});
+  ClientReceiveMessageEvents.GAME.register((message,overlay)->{if(!overlay&&inSkyblock(Minecraft.getInstance()))receive(message.getString());});
   HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS,Identifier.fromNamespaceAndPath("archfiend_tracker","hud"),(g,t)->{
-   var mc=Minecraft.getInstance();if(mc.player==null||mc.gui.screen() instanceof Config||mc.gui.screen() instanceof Editor||mc.gui.screen() instanceof RecentEditor||mc.gui.screen() instanceof PriceEditor)return;
+   var mc=Minecraft.getInstance();if(!inSkyblock(mc)||mc.gui.screen() instanceof Config||mc.gui.screen() instanceof Editor||mc.gui.screen() instanceof RecentEditor||mc.gui.screen() instanceof PriceEditor)return;
    if(visible&&(!hideIdle||history.recentlyActive()))draw(g,false);
    if(board&&(!hideIdle||history.recentlyActive()))draw(g,true);if(bool("recentHud",false)&&(!hideIdle||history.recentlyActive()))drawRecent(g);
   });

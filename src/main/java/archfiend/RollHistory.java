@@ -86,6 +86,11 @@ final class RollHistory {
         lastTickNanos = now;
     }
 
+    void pauseActivity() {
+        lastTickNanos = System.nanoTime();
+        lastRollNanos = 0;
+    }
+
     boolean recentlyActive() {
         return lastRollNanos != 0 && System.nanoTime() - lastRollNanos < IDLE_NANOS;
     }

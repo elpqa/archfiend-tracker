@@ -24,7 +24,16 @@ final class Market {
  void checkUpdates(){worker.execute(()->{try{var o=get("https://api.github.com/repos/violetssoblue/archfiend-tracker/releases/latest");String tag=o.get("tag_name").getAsString();updateAvailable=newer(tag);updateStatus=updateAvailable?"Update available: "+tag:"Latest release: "+tag;}catch(Exception e){updateStatus="No release information available";}});}
  static boolean newer(String tag){String v=tag.replaceFirst("^v","");if(!v.matches("[0-9]+\\.[0-9]+\\.[0-9]+"))return false;try{String[] p=v.split("\\.");int a=Integer.parseInt(p[0]),b=Integer.parseInt(p[1]),c=Integer.parseInt(p[2]);return a>1||(a==1&&(b>0||c>0));}catch(Exception e){return false;}}
 
- void start(){worker.execute(this::load);worker.scheduleWithFixedDelay(this::refresh,0,5,TimeUnit.MINUTES);}
+ private volatile boolean active;
+ private long lastAutomaticAttempt;
+ void setActive(boolean value){active=value;}
+ void start(){worker.execute(this::load);worker.scheduleWithFixedDelay(()->{
+  if(!active)return;
+  long now=System.nanoTime();
+  if(lastAutomaticAttempt==0||now-lastAutomaticAttempt>=TimeUnit.MINUTES.toNanos(5)){
+   lastAutomaticAttempt=now;refresh();
+  }
+ },0,1,TimeUnit.SECONDS);}
  void request(){if(queued.compareAndSet(false,true))worker.execute(()->{try{refresh();}finally{queued.set(false);}});}
  void stop(){worker.shutdownNow();}
  private JsonObject get(String url)throws Exception{var r=http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent","ArchfiendTracker/1.0.0").build(),HttpResponse.BodyHandlers.ofString());if(r.statusCode()!=200)throw new IllegalStateException("HTTP "+r.statusCode());return JsonParser.parseString(r.body()).getAsJsonObject();}
