@@ -1,0 +1,5 @@
+ARCHFIEND TRACKER 0.1.0 — UNCOMPILED SOURCE PREVIEW
+Minecraft 26.2 / Fabric / Java 25
+Install JDK 25 and Gradle 9.5.1, then open a terminal in this folder and run gradle build. Copy the resulting non-sources JAR from build/libs into your Minecraft instance's mods folder. Fabric API is required. This project has not been compiled against Minecraft; API adjustments may be necessary.
+Commands: /archfiend, /archfiend lifetime, /archfiend reset, /archfiend toggle, /archfiend items, /archfiend position 8 8, /archfiend price "Raw Cod" 10
+Prices are manual estimates, applied retrospectively to all counts. Unknown prices are explicitly counted. One item per event is assumed. Session resets on restart; lifetime and prices persist globally in config/archfiend-tracker. HUD position and visibility are session-only. No automated gameplay or network requests. System messages only; test compatibility with chat stacking mods in game. If a build fails, share the full error. No automatic Bazaar/AH pricing or drag UI in this preview.
