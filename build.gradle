@@ -20,3 +20,16 @@ tasks.register('analyticsCheck', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'archfiend.TestAnalytics'
 }
+tasks.register('parserCheck', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'TestArchfiendParser'
+}
+
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
+}
+
+tasks.named('check') {
+    dependsOn 'analyticsCheck', 'parserCheck'
+}
