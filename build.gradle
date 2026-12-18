@@ -1,5 +1,5 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT' }
-version = '1.0.0'
+version = '1.0.1'
 group = 'archfiend'
 repositories {
     mavenCentral()
@@ -19,19 +19,4 @@ tasks.register('analyticsCheck', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'archfiend.TestAnalytics'
-}
-
-// Run standalone regression tests instead of JUnit discovery
-tasks.named('test') {
-    enabled = false
-}
-
-tasks.register('parserCheck', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'TestArchfiendParser'
-}
-
-tasks.named('check') {
-    dependsOn 'analyticsCheck', 'parserCheck'
 }

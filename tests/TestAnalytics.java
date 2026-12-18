@@ -14,7 +14,12 @@ public final class TestAnalytics {
   eq(Analytics.roi(300,100),50,"ROI");eq(Analytics.breakEven(300,100,3,2),100d/3,"break even");
   Properties path=new Properties();Analytics.updatePath(path,200);Analytics.updatePath(path,-300);Analytics.updatePath(path,50);eq(Analytics.d(path,"path.peak"),200,"peak");eq(Analytics.d(path,"path.drawdown"),300,"drawdown");
   Path dir=Files.createTempDirectory("aft-analytics-");Path backup=dir.resolve("backups/test");Properties a=new Properties();a.setProperty("W:Potato","1");DataFiles.write(backup.resolve("lifetime.properties"),a);a.setProperty("W:Potato","99");DataFiles.write(dir.resolve("lifetime.properties"),a);Path safety=DataFiles.restore(dir,"test");ok(DataFiles.read(dir.resolve("lifetime.properties")).getProperty("W:Potato").equals("1"),"restore");ok(DataFiles.read(safety.resolve("lifetime.properties")).getProperty("W:Potato").equals("99"),"restore safety");ok(!DataFiles.safeName("../outside"),"path traversal blocked");
-  ok(Market.newer("v1.0.1")&&!Market.newer("v1.0.0")&&!Market.newer("v0.9.9"),"release comparison");
+  ok(Market.newer("v1.0.2")&&Market.newer("v1.1.0")&&!Market.newer("v1.0.1")&&!Market.newer("v1.0.0")&&!Market.newer("v0.9.9"),"release comparison");
+  Properties book=new Properties();String bookKey="L:First Strike V";book.setProperty(bookKey,"1");Analytics.record(book,bookKey,Double.NaN);
+  var pending=Analytics.value(book,bookKey,true,k->Double.NaN);ok(pending.rolls()==1&&pending.priced()==0,"unpriced book deletion still counts");
+  Map<String,Double> bazaar=Map.of("enchantment first strike 5",50_000_000d);
+  ok(Analytics.recover(book,k->bazaar.getOrDefault(Parser.priceKey(Market.normalize(Parser.stack(k).name()),bazaar.keySet()),Double.NaN)),"recover book price");
+  var priced=Analytics.value(book,bookKey,true,k->Double.NaN);ok(priced.rolls()==1&&priced.priced()==1,"recovery does not double-count");eq(priced.sum(),50_000_000d,"correct book tier price");
   System.out.println("Analytics, historical pricing, leaderboard reset, backup restore and version checks passed");
  }
 }

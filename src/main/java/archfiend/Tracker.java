@@ -84,7 +84,7 @@ public class Tracker implements ClientModInitializer {
  private long count(Properties p,String key){try{return Long.parseLong(p.getProperty(key,"0"));}catch(NumberFormatException e){return 0;}}
  private void add(Properties p,String key){p.setProperty(key,Long.toString(count(p,key)+1));}
  private double price(String item){var stack=Parser.stack(item);return unitPrice(stack.name())*stack.quantity();}
- private double unitPrice(String item){String n=Market.normalize(item);try{String v=prices.getProperty(n);if(v!=null)return Double.parseDouble(v);}catch(NumberFormatException ignored){}var snap=market.snapshot();if(System.currentTimeMillis()-snap.time()>86400000)return Double.NaN;return (order?snap.order():snap.instant()).getOrDefault(n,Double.NaN);}
+ private double unitPrice(String item){String n=Market.normalize(item);try{String v=prices.getProperty(n);if(v!=null)return Double.parseDouble(v);}catch(NumberFormatException ignored){}var snap=market.snapshot();if(System.currentTimeMillis()-snap.time()>86400000)return Double.NaN;var values=order?snap.order():snap.instant();return values.getOrDefault(Parser.priceKey(n,values.keySet()),Double.NaN);}
  private record Totals(long wins,long losses,long unknown,double gain,double loss) {
   long rolls(){return wins+losses;} double net(){return gain-loss;}
  }
@@ -97,7 +97,7 @@ public class Tracker implements ClientModInitializer {
   }
   return new Totals(w,l,unknown,gain,loss);
  }
- private void receive(String msg){var r=Parser.parse(msg);if(r==null||history.isDuplicate(msg))return;
+ private void receive(String msg){var r=Parser.parse(msg);if(r==null)return; // One count per incoming GAME event; chat compaction is display-only.
   double before=totals(session).net();
   String key=(r.win()?"W:":"L:")+r.item();add(session,key);add(life,key);
   double recorded=price(r.item());Analytics.record(session,key,recorded);Analytics.record(life,key,recorded);Analytics.record(life,key,recorded,"hb.");Analytics.updatePath(session,r.win()?recorded:-recorded);

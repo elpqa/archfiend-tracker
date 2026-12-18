@@ -18,11 +18,11 @@ final class Market {
  Snapshot snapshot(){return data;}
  String status(){return status;}
  String age(){return data.time()==0?"No cache yet":(System.currentTimeMillis()-data.time())/60000+" min since refresh";}
- String source(String name,boolean order){return (order?data.orderSources():data.instantSources()).getOrDefault(normalize(name),"Unknown source");}
+ String source(String name,boolean order){var snap=data;var values=order?snap.order():snap.instant();String key=Parser.priceKey(normalize(name),values.keySet());return (order?snap.orderSources():snap.instantSources()).getOrDefault(key,"Unknown source");}
  private volatile String updateStatus="Not checked";private volatile boolean updateAvailable=false;
  String updateStatus(){return updateStatus;}boolean updateAvailable(){return updateAvailable;}
  void checkUpdates(){worker.execute(()->{try{var o=get("https://api.github.com/repos/violetssoblue/archfiend-tracker/releases/latest");String tag=o.get("tag_name").getAsString();updateAvailable=newer(tag);updateStatus=updateAvailable?"Update available: "+tag:"Latest release: "+tag;}catch(Exception e){updateStatus="No release information available";}});}
- static boolean newer(String tag){String v=tag.replaceFirst("^v","");if(!v.matches("[0-9]+\\.[0-9]+\\.[0-9]+"))return false;try{String[] p=v.split("\\.");int a=Integer.parseInt(p[0]),b=Integer.parseInt(p[1]),c=Integer.parseInt(p[2]);return a>1||(a==1&&(b>0||c>0));}catch(Exception e){return false;}}
+ static boolean newer(String tag){String v=tag.replaceFirst("^v","");if(!v.matches("[0-9]+\\.[0-9]+\\.[0-9]+"))return false;try{String[] p=v.split("\\.");int a=Integer.parseInt(p[0]),b=Integer.parseInt(p[1]),c=Integer.parseInt(p[2]);return a>1||(a==1&&(b>0||c>1));}catch(Exception e){return false;}}
 
  private volatile boolean active;
  private long lastAutomaticAttempt;
@@ -36,7 +36,7 @@ final class Market {
  },0,1,TimeUnit.SECONDS);}
  void request(){if(queued.compareAndSet(false,true))worker.execute(()->{try{refresh();}finally{queued.set(false);}});}
  void stop(){worker.shutdownNow();}
- private JsonObject get(String url)throws Exception{var r=http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent","ArchfiendTracker/1.0.0").build(),HttpResponse.BodyHandlers.ofString());if(r.statusCode()!=200)throw new IllegalStateException("HTTP "+r.statusCode());return JsonParser.parseString(r.body()).getAsJsonObject();}
+ private JsonObject get(String url)throws Exception{var r=http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent","ArchfiendTracker/1.0.1").build(),HttpResponse.BodyHandlers.ofString());if(r.statusCode()!=200)throw new IllegalStateException("HTTP "+r.statusCode());return JsonParser.parseString(r.body()).getAsJsonObject();}
  private JsonObject fetch(String url,String key){try{var o=get(url);return key==null?o:o.getAsJsonObject(key);}catch(Exception e){System.err.println("Archfiend market: "+e);return null;}}
  private static double num(JsonObject o,String k){try{double n=o.get(k).getAsDouble();return Double.isFinite(n)&&n>0?n:Double.NaN;}catch(Exception e){return Double.NaN;}}
  private static double fallback(double a,double b){return Double.isFinite(a)?a:b;}
@@ -50,6 +50,8 @@ final class Market {
  if(bz!=null)ids.addAll(bz.keySet());if(ah!=null)ids.addAll(ah.keySet());
  for(String id:ids){String name=normalize(id.replace('_',' '));double[] p=values(id,Double.NaN,bz,ah);if(!names.containsKey(name)){put(a,name,p[0]);put(b,name,p[1]);sources(name,id,bz,ah,sa,sb);}if(name.startsWith("shard ")){String alias=name.substring(6)+" shard";if(!names.containsKey(alias)){put(a,alias,p[0]);put(b,alias,p[1]);sources(alias,id,bz,ah,sa,sb);}}}
  if(a.containsKey("raw fish"))a.putIfAbsent("raw cod",a.get("raw fish"));if(b.containsKey("raw fish"))b.putIfAbsent("raw cod",b.get("raw fish"));ambiguous.forEach(k->{a.remove(k);b.remove(k);});
+ // Exact, level-specific Bazaar keys take precedence over ambiguous catalogue names.
+ if(bz!=null)for(String id:bz.keySet())if(id.startsWith("ENCHANTMENT_")){String key=normalize(id.replace('_',' '));a.remove(key);b.remove(key);double[] p=values(id,Double.NaN,bz,ah);put(a,key,p[0]);put(b,key,p[1]);sources(key,id,bz,ah,sa,sb);}
  data=new Snapshot(Map.copyOf(a),Map.copyOf(b),Map.copyOf(colors),Map.copyOf(sa),Map.copyOf(sb),System.currentTimeMillis());status="Priced names: "+a.size()+" | Bazaar: "+(bz!=null?"OK":"offline")+" | AH: "+(ah!=null?"OK":"offline");save();
  }catch(Exception e){status="Refresh failed; previous cache retained";System.err.println("Archfiend market: "+e);}}
  private void sources(String name,String id,JsonObject bz,JsonObject ah,Map<String,String> a,Map<String,String> b){try{if(bz!=null&&bz.has(id)){var q=bz.getAsJsonObject(id).getAsJsonObject("quick_status");a.put(name,Double.isFinite(num(q,"sellPrice"))?"Bazaar instant":"NPC");b.put(name,Double.isFinite(num(q,"buyPrice"))?"Bazaar order":"NPC");return;}}catch(Exception ignored){}String s=Double.isFinite(num(ah,id))?"AH lowest BIN":"NPC";a.put(name,s);b.put(name,s);}

@@ -1,10 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "archfiend_tracker",
-  "version": "1.0.0",
-"name": "Archfiend Tracker",
-"license": "MIT",
-"environment": "client",
+  "version": "1.0.1",
+  "name": "Archfiend Tracker",
+  "environment": "client",
   "entrypoints": {
     "client": [
       "archfiend.Tracker"
